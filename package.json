@@ -27,6 +27,7 @@
     "release:dry": "release-it --dry-run"
   },
   "dependencies": {
+    "@0xsquid/squid-types": "0.1.216",
     "@cosmjs/encoding": "0.33.0",
     "@cosmjs/stargate": "0.33.0",
     "@mysten/sui": "1.45.2",
@@ -47,7 +48,6 @@
     "@wallet-standard/errors": "0.1.1"
   },
   "devDependencies": {
-    "@0xsquid/squid-types": "0.1.216",
     "@babel/core": "^7.18.10",
     "@babel/preset-env": "^7.18.10",
     "@babel/preset-typescript": "^7.18.6",
