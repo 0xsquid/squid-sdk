@@ -1,4 +1,4 @@
-import { Squid } from "./index";
+import { ChainData, ChainType, Squid } from "./index";
 import { isValidNumber } from "./utils/numbers";
 
 let squid: Squid;
@@ -90,6 +90,65 @@ describe("Squid", () => {
       } catch (error) {
         expect(error.response.status).toEqual(400);
       }
+    });
+  });
+
+  describe("getAllBalances", () => {
+    const evmAddress = "0xD8005E8eDf656F8c9ee82287390B5A1eD8614211";
+    const cosmosAddresses = [{ coinType: 118, chainId: "osmosis-1", address: "osmo1" }];
+    let sdk: Squid;
+    let getEvmBalances: jest.SpyInstance;
+    let getCosmosBalances: jest.SpyInstance;
+
+    beforeEach(() => {
+      sdk = new Squid({ integratorId: testIntegratorId });
+      sdk.chains = [
+        { chainId: "1", chainType: ChainType.EVM },
+        { chainId: "osmosis-1", chainType: ChainType.COSMOS },
+        { chainId: "solana-mainnet-beta", chainType: ChainType.SOLANA },
+      ] as ChainData[];
+      getEvmBalances = jest.spyOn(sdk, "getEvmBalances").mockResolvedValue([]);
+      getCosmosBalances = jest.spyOn(sdk, "getCosmosBalances").mockResolvedValue([]);
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it("should fetch balances on all chains if no chain ids are provided", async () => {
+      await sdk.getAllBalances({ evmAddress, cosmosAddresses });
+
+      expect(getEvmBalances).toHaveBeenCalledWith({ chains: [], userAddress: evmAddress });
+      expect(getCosmosBalances).toHaveBeenCalledWith({ addresses: cosmosAddresses, chainIds: [] });
+    });
+
+    it("should only fetch evm balances on the requested evm chains", async () => {
+      await sdk.getAllBalances({ chainIds: [1], evmAddress, cosmosAddresses });
+
+      expect(getEvmBalances).toHaveBeenCalledWith({ chains: ["1"], userAddress: evmAddress });
+      expect(getCosmosBalances).not.toHaveBeenCalled();
+    });
+
+    it("should only fetch cosmos balances on the requested cosmos chains", async () => {
+      await sdk.getAllBalances({ chainIds: ["osmosis-1"], evmAddress, cosmosAddresses });
+
+      expect(getEvmBalances).not.toHaveBeenCalled();
+      expect(getCosmosBalances).toHaveBeenCalledWith({
+        addresses: cosmosAddresses,
+        chainIds: ["osmosis-1"],
+      });
+    });
+
+    it("should not fetch any balances if none of the requested chains are evm or cosmos", async () => {
+      const balances = await sdk.getAllBalances({
+        chainIds: ["solana-mainnet-beta", "unknown-chain"],
+        evmAddress,
+        cosmosAddresses,
+      });
+
+      expect(getEvmBalances).not.toHaveBeenCalled();
+      expect(getCosmosBalances).not.toHaveBeenCalled();
+      expect(balances).toEqual({ evmBalances: [], cosmosBalances: [] });
     });
   });
 

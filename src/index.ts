@@ -432,6 +432,8 @@ export class Squid extends TokensChains {
     evmBalances?: TokenBalance[];
   }> {
     const normalizedChainIds = chainIds.map(String);
+    // if no chain ids are provided, fetch balances for all chains
+    const fetchAllChains = normalizedChainIds.length === 0;
 
     // fetch balances for provided chains
     const [evmChainIds, cosmosChainIds] = this.chains.reduce(
@@ -442,7 +444,7 @@ export class Squid extends TokensChains {
 
         if (chain.chainType === ChainType.COSMOS) {
           cosmosAndEvmChains[1].push(chain.chainId);
-        } else {
+        } else if (chain.chainType === ChainType.EVM) {
           cosmosAndEvmChains[0].push(chain.chainId);
         }
         return cosmosAndEvmChains;
@@ -451,19 +453,23 @@ export class Squid extends TokensChains {
       [[], []] as [(string | number)[], (string | number)[]],
     );
 
-    const evmBalances = evmAddress
-      ? await this.getEvmBalances({
-          chains: evmChainIds,
-          userAddress: evmAddress,
-        })
-      : [];
+    // an empty list of chain ids means all chains,
+    // so skip a chain type when none of its chains were requested
+    const evmBalances =
+      evmAddress && (fetchAllChains || evmChainIds.length > 0)
+        ? await this.getEvmBalances({
+            chains: evmChainIds,
+            userAddress: evmAddress,
+          })
+        : [];
 
-    const cosmosBalances = cosmosAddresses
-      ? await this.getCosmosBalances({
-          addresses: cosmosAddresses,
-          chainIds: cosmosChainIds,
-        })
-      : [];
+    const cosmosBalances =
+      cosmosAddresses && (fetchAllChains || cosmosChainIds.length > 0)
+        ? await this.getCosmosBalances({
+            addresses: cosmosAddresses,
+            chainIds: cosmosChainIds,
+          })
+        : [];
 
     return {
       evmBalances,
