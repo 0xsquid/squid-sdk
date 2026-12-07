@@ -29,6 +29,8 @@ import { getCosmosChainsForChainIds } from "./utils/cosmos";
 import { getChainRpcUrls, getEvmTokensForChainIds } from "./utils/evm";
 import { isValidNumber } from "./utils/numbers";
 
+export * from "./types";
+
 const baseUrl = "https://testnet.api.squidrouter.com/";
 
 export class Squid extends TokensChains {
