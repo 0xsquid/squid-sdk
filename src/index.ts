@@ -358,17 +358,22 @@ export class Squid extends TokensChains {
   }): Promise<string> {
     // if there is an error getting real-time prices,
     // use the price at the time of initialization
-    const [fromTokenPrice = fromToken.usdPrice ?? 0, toTokenPrice = toToken.usdPrice ?? 0] =
-      await Promise.all([
-        this.getTokenPrice({
-          chainId: fromToken.chainId,
-          tokenAddress: fromToken.address,
-        }),
-        this.getTokenPrice({
-          chainId: toToken.chainId,
-          tokenAddress: toToken.address,
-        }),
-      ]);
+    const getPriceWithFallback = (token: Token) =>
+      this.getTokenPrice({
+        chainId: token.chainId,
+        tokenAddress: token.address,
+      }).catch(error => {
+        if (!isValidNumber(token.usdPrice)) {
+          throw error;
+        }
+
+        return Number(token.usdPrice);
+      });
+
+    const [fromTokenPrice, toTokenPrice] = await Promise.all([
+      getPriceWithFallback(fromToken),
+      getPriceWithFallback(toToken),
+    ]);
 
     // example fromAmount: 10
     const fromAmount = (toTokenPrice * Number(toAmount ?? 0)) / fromTokenPrice;

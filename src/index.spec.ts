@@ -1,4 +1,4 @@
-import { ChainData, ChainType, Squid } from "./index";
+import { ChainData, ChainType, Squid, Token } from "./index";
 import { isValidNumber } from "./utils/numbers";
 
 let squid: Squid;
@@ -149,6 +149,61 @@ describe("Squid", () => {
       expect(getEvmBalances).not.toHaveBeenCalled();
       expect(getCosmosBalances).not.toHaveBeenCalled();
       expect(balances).toEqual({ evmBalances: [], cosmosBalances: [] });
+    });
+  });
+
+  describe("getFromAmount", () => {
+    const fromToken = { chainId: "1", address: "0xfrom", usdPrice: 4 } as Token;
+    const toToken = { chainId: "1", address: "0xto", usdPrice: 1 } as Token;
+    let sdk: Squid;
+    let getTokenPrice: jest.SpyInstance;
+
+    beforeEach(() => {
+      sdk = new Squid({ integratorId: testIntegratorId });
+      getTokenPrice = jest.spyOn(sdk, "getTokenPrice");
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it("should use real-time prices", async () => {
+      getTokenPrice.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
+
+      const fromAmount = await sdk.getFromAmount({
+        fromToken,
+        toToken,
+        toAmount: "10",
+        slippagePercentage: 0,
+      });
+
+      expect(Number(fromAmount)).toBeCloseTo(5);
+    });
+
+    it("should use the price at initialization if getting the real-time price fails", async () => {
+      getTokenPrice.mockRejectedValueOnce(new Error("Network Error")).mockResolvedValueOnce(1);
+
+      const fromAmount = await sdk.getFromAmount({
+        fromToken,
+        toToken,
+        toAmount: "10",
+        slippagePercentage: 0,
+      });
+
+      expect(Number(fromAmount)).toBeCloseTo(2.5);
+    });
+
+    it("should throw if there is no price to fall back to", async () => {
+      const error = new Error("Valid token price not found");
+      getTokenPrice.mockRejectedValueOnce(error).mockResolvedValueOnce(1);
+
+      await expect(
+        sdk.getFromAmount({
+          fromToken: { ...fromToken, usdPrice: undefined },
+          toToken,
+          toAmount: "10",
+        }),
+      ).rejects.toBe(error);
     });
   });
 
