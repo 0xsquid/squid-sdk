@@ -88,10 +88,6 @@ export class Squid extends TokensChains {
   async init() {
     const response = await this.httpInstance.get("v2/sdk-info");
 
-    if (response.status != 200) {
-      throw new Error("SDK initialization failed");
-    }
-
     this.tokens = response.data.tokens;
     this.chains = response.data.chains;
     this.isInMaintenanceMode = response.data.isInMaintenanceMode;
@@ -124,11 +120,7 @@ export class Squid extends TokensChains {
   async getRoute(params: RouteRequest): Promise<RouteResponse> {
     this.validateInit();
 
-    const { data, headers, status } = await this.httpInstance.post("v2/route", params);
-
-    if (status != 200) {
-      throw new Error(data.error);
-    }
+    const { data, headers } = await this.httpInstance.post("v2/route", params);
 
     const requestId =
       headers && "x-request-id" in headers ? (headers["x-request-id"] as string) : undefined;
@@ -208,14 +200,7 @@ export class Squid extends TokensChains {
     const depositAddressRequest = route.route.transactionRequest as ChainflipDepositAddressData;
 
     // request deposit address from api
-    const { data, status } = await this.httpInstance.post(
-      "v2/deposit-address",
-      depositAddressRequest,
-    );
-
-    if (status != 200) {
-      throw new Error(data.error);
-    }
+    const { data } = await this.httpInstance.post("v2/deposit-address", depositAddressRequest);
 
     return data as DepositAddressResponse;
   }
