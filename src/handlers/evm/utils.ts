@@ -188,23 +188,12 @@ export class Utils {
   ): Promise<TokenBalance[]> {
     const balances: (TokenBalance | null)[] = await Promise.all(
       tokens.map(async t => {
-        let balance: TokenBalance | null;
         try {
-          if (t.address.toLowerCase() === NATIVE_EVM_TOKEN_ADDRESS.toLowerCase()) {
-            balance = await this.fetchBalance({
-              token: t,
-              userAddress,
-              rpcUrl: rpcUrlsPerChain[t.chainId],
-            });
-          } else {
-            balance = await this.fetchBalance({
-              token: t,
-              userAddress,
-              rpcUrl: rpcUrlsPerChain[t.chainId],
-            });
-          }
-
-          return balance;
+          return await this.fetchBalance({
+            token: t,
+            userAddress,
+            rpcUrl: rpcUrlsPerChain[t.chainId],
+          });
         } catch (error) {
           return null;
         }
@@ -227,19 +216,22 @@ export class Utils {
     try {
       const provider = new ethers.JsonRpcProvider(rpcUrl);
 
-      const tokenAbi = ["function balanceOf(address) view returns (uint256)"];
-      const tokenContract = new ethers.Contract(token.address ?? "", tokenAbi, provider);
+      let balance: bigint;
+      if (token.address.toLowerCase() === NATIVE_EVM_TOKEN_ADDRESS) {
+        balance = await provider.getBalance(userAddress);
+      } else {
+        const tokenAbi = ["function balanceOf(address) view returns (uint256)"];
+        const tokenContract = new ethers.Contract(token.address, tokenAbi, provider);
 
-      const balance = (await tokenContract.balanceOf(userAddress)) ?? "0";
-
-      if (!token) return null;
+        balance = await tokenContract.balanceOf(userAddress);
+      }
 
       const { decimals, symbol, address, chainId } = token;
 
       return {
         address,
         // balance in wei
-        balance: parseInt(balance, 16).toString(),
+        balance: balance.toString(),
         decimals,
         symbol,
         chainId,

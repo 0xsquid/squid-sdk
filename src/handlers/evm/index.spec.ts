@@ -102,6 +102,22 @@ describe("EvmHandler", () => {
     });
   });
 
+  describe("populateRouteParams", () => {
+    it("should throw for an exact output route", () => {
+      const routeParams = {
+        fromChain: "1",
+        toChain: "1",
+        fromToken: "0x",
+        toToken: "0x",
+        toAmount: "1",
+      };
+
+      expect(() =>
+        handler.populateRouteParams(new Squid({ integratorId: "test" }), routeParams),
+      ).toThrow("executing exact output routes (toAmount without fromAmount) isn't supported yet");
+    });
+  });
+
   describe("getBalances", () => {
     let squid: Squid;
 

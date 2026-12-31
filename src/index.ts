@@ -31,6 +31,8 @@ import { getCosmosChainsForChainIds } from "./utils/cosmos";
 import { getChainRpcUrls, getEvmTokensForChainIds } from "./utils/evm";
 import { isValidNumber } from "./utils/numbers";
 
+export * from "./types";
+
 const baseUrl = "https://v2.api.squidrouter.com/";
 
 export class Squid extends TokensChains {
@@ -88,10 +90,6 @@ export class Squid extends TokensChains {
   async init() {
     const response = await this.httpInstance.get("v2/sdk-info");
 
-    if (response.status != 200) {
-      throw new Error("SDK initialization failed");
-    }
-
     this.tokens = response.data.tokens;
     this.chains = response.data.chains;
     this.isInMaintenanceMode = response.data.isInMaintenanceMode;
@@ -136,11 +134,7 @@ export class Squid extends TokensChains {
   async getRoute(params: RouteRequest): Promise<RouteResponse> {
     this.validateInit();
 
-    const { data, headers, status } = await this.httpInstance.post("v2/route", params);
-
-    if (status != 200) {
-      throw new Error(data.error);
-    }
+    const { data, headers } = await this.httpInstance.post("v2/route", params);
 
     const requestId =
       headers && "x-request-id" in headers ? (headers["x-request-id"] as string) : undefined;
@@ -220,14 +214,7 @@ export class Squid extends TokensChains {
     const depositAddressRequest = route.route.transactionRequest as ChainflipDepositAddressData;
 
     // request deposit address from api
-    const { data, status } = await this.httpInstance.post(
-      "v2/deposit-address",
-      depositAddressRequest,
-    );
-
-    if (status != 200) {
-      throw new Error(data.error);
-    }
+    const { data } = await this.httpInstance.post("v2/deposit-address", depositAddressRequest);
 
     return data as DepositAddressResponse;
   }
@@ -368,19 +355,37 @@ export class Squid extends TokensChains {
     toAmount: string;
     slippagePercentage?: number;
   }): Promise<string> {
+    // a price of 0 would give an Infinity, NaN or 0 amount
+    const isValidPrice = (price: unknown) => isValidNumber(price) && Number(price) > 0;
+
     // if there is an error getting real-time prices,
     // use the price at the time of initialization
-    const [fromTokenPrice = fromToken.usdPrice ?? 0, toTokenPrice = toToken.usdPrice ?? 0] =
-      await Promise.all([
-        this.getTokenPrice({
-          chainId: fromToken.chainId,
-          tokenAddress: fromToken.address,
-        }),
-        this.getTokenPrice({
-          chainId: toToken.chainId,
-          tokenAddress: toToken.address,
-        }),
-      ]);
+    const getPriceWithFallback = (token: Token) =>
+      this.getTokenPrice({
+        chainId: token.chainId,
+        tokenAddress: token.address,
+      })
+        .then(price => {
+          if (!isValidPrice(price)) {
+            throw new Error(
+              `Valid token price not found for address ${token.address} on chain ${token.chainId}`,
+            );
+          }
+
+          return price;
+        })
+        .catch(error => {
+          if (!isValidPrice(token.usdPrice)) {
+            throw error;
+          }
+
+          return Number(token.usdPrice);
+        });
+
+    const [fromTokenPrice, toTokenPrice] = await Promise.all([
+      getPriceWithFallback(fromToken),
+      getPriceWithFallback(toToken),
+    ]);
 
     // example fromAmount: 10
     const fromAmount = (toTokenPrice * Number(toAmount ?? 0)) / fromTokenPrice;
@@ -444,6 +449,8 @@ export class Squid extends TokensChains {
     evmBalances?: TokenBalance[];
   }> {
     const normalizedChainIds = chainIds.map(String);
+    // if no chain ids are provided, fetch balances for all chains
+    const fetchAllChains = normalizedChainIds.length === 0;
 
     // fetch balances for provided chains
     const [evmChainIds, cosmosChainIds] = this.chains.reduce(
@@ -454,7 +461,7 @@ export class Squid extends TokensChains {
 
         if (chain.chainType === ChainType.COSMOS) {
           cosmosAndEvmChains[1].push(chain.chainId);
-        } else {
+        } else if (chain.chainType === ChainType.EVM) {
           cosmosAndEvmChains[0].push(chain.chainId);
         }
         return cosmosAndEvmChains;
@@ -463,19 +470,23 @@ export class Squid extends TokensChains {
       [[], []] as [(string | number)[], (string | number)[]],
     );
 
-    const evmBalances = evmAddress
-      ? await this.getEvmBalances({
-          chains: evmChainIds,
-          userAddress: evmAddress,
-        })
-      : [];
+    // an empty list of chain ids means all chains,
+    // so skip a chain type when none of its chains were requested
+    const evmBalances =
+      evmAddress && (fetchAllChains || evmChainIds.length > 0)
+        ? await this.getEvmBalances({
+            chains: evmChainIds,
+            userAddress: evmAddress,
+          })
+        : [];
 
-    const cosmosBalances = cosmosAddresses
-      ? await this.getCosmosBalances({
-          addresses: cosmosAddresses,
-          chainIds: cosmosChainIds,
-        })
-      : [];
+    const cosmosBalances =
+      cosmosAddresses && (fetchAllChains || cosmosChainIds.length > 0)
+        ? await this.getCosmosBalances({
+            addresses: cosmosAddresses,
+            chainIds: cosmosChainIds,
+          })
+        : [];
 
     return {
       evmBalances,

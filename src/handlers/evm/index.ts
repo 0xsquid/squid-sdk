@@ -339,7 +339,15 @@ export class EvmHandler extends Utils {
     params: RouteRequest,
     signer?: EvmWallet,
   ): RouteParamsPopulated {
-    const { fromChain, toChain, fromToken, toToken, preHook } = params;
+    const { fromChain, toChain, fromToken, toToken, fromAmount, preHook } = params;
+
+    // TODO: support exact output routes. They only send toAmount, so their params have no
+    // fromAmount, and the balance and allowance checks would need estimate.fromAmountMax instead
+    if (!fromAmount) {
+      throw new Error(
+        "executing exact output routes (toAmount without fromAmount) isn't supported yet",
+      );
+    }
 
     const _fromChain = tokensChains.getChainData(fromChain);
     const _toChain = tokensChains.getChainData(toChain);
@@ -368,6 +376,7 @@ export class EvmHandler extends Utils {
       toChain: _toChain,
       fromToken: _fromToken,
       toToken: _toToken,
+      fromAmount,
       fromTokenContract,
       fromProvider,
       fromIsNative,

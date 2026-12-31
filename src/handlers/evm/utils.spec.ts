@@ -1,6 +1,22 @@
-import { ChainData, SquidData } from "../../types";
+import { ChainData, SquidData, Token } from "../../types";
 import { Contract, RpcProvider } from "../../types/ethers";
 import { Utils } from "./utils";
+
+const mockedJsonRpcGetBalance = jest.fn();
+const mockedJsonRpcBalanceOf = jest.fn();
+
+jest.mock("ethers", () => ({
+  ...jest.requireActual("ethers"),
+  ethers: {
+    ...jest.requireActual("ethers").ethers,
+    JsonRpcProvider: class JsonRpcProvider {
+      getBalance = mockedJsonRpcGetBalance;
+    },
+    Contract: class Contract {
+      balanceOf = mockedJsonRpcBalanceOf;
+    },
+  },
+}));
 
 const mockedGetBalance = jest.fn();
 const mockedProvider = {
@@ -178,6 +194,76 @@ describe("ethers Utils", () => {
         maxPriorityFeePerGas: "33",
         maxFeePerGas: gasData.maxFeePerGas,
       });
+    });
+  });
+
+  describe("getTokensBalanceWithoutMultiCall method", () => {
+    const rpcUrls = { "314": "https://filecoin.rpc" };
+    const filToken = {
+      chainId: "314",
+      address: "0xEeeeeEeeeEeEeeEeEeEeeEEEeeeeEeeeeeeeEEeE",
+      symbol: "FIL",
+      decimals: 18,
+    } as Token;
+    const usdcToken = {
+      chainId: "314",
+      address: "0x2421db204968A367CC2C866CD057fA754Cb84EdF",
+      symbol: "USDC",
+      decimals: 6,
+    } as Token;
+
+    beforeEach(() => {
+      mockedJsonRpcGetBalance.mockReset();
+      mockedJsonRpcBalanceOf.mockReset();
+    });
+
+    it("should return the native balance from the provider", async () => {
+      mockedJsonRpcGetBalance.mockResolvedValueOnce(BigInt("2500000000000000000"));
+
+      const balances = await utils.getTokensBalanceWithoutMultiCall([filToken], sender, rpcUrls);
+
+      expect(mockedJsonRpcGetBalance).toHaveBeenCalledWith(sender);
+      expect(mockedJsonRpcBalanceOf).not.toHaveBeenCalled();
+      expect(balances).toEqual([
+        {
+          address: filToken.address,
+          balance: "2500000000000000000",
+          decimals: 18,
+          symbol: "FIL",
+          chainId: "314",
+        },
+      ]);
+    });
+
+    it("should return the token balance as a decimal string", async () => {
+      mockedJsonRpcBalanceOf.mockResolvedValueOnce(BigInt(1000000));
+
+      const balances = await utils.getTokensBalanceWithoutMultiCall([usdcToken], sender, rpcUrls);
+
+      expect(mockedJsonRpcBalanceOf).toHaveBeenCalledWith(sender);
+      expect(mockedJsonRpcGetBalance).not.toHaveBeenCalled();
+      expect(balances).toEqual([
+        {
+          address: usdcToken.address,
+          balance: "1000000",
+          decimals: 6,
+          symbol: "USDC",
+          chainId: "314",
+        },
+      ]);
+    });
+
+    it("should leave out tokens whose balance can't be fetched", async () => {
+      mockedJsonRpcGetBalance.mockRejectedValueOnce(new Error("RPC error"));
+      mockedJsonRpcBalanceOf.mockResolvedValueOnce(BigInt(1000000));
+
+      const balances = await utils.getTokensBalanceWithoutMultiCall(
+        [filToken, usdcToken],
+        sender,
+        rpcUrls,
+      );
+
+      expect(balances.map(b => b.symbol)).toEqual(["USDC"]);
     });
   });
 });
