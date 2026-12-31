@@ -72,13 +72,21 @@ export type TransactionResponses =
   | SolanaTxResponse
   | SuiTxResponse;
 
-export type GetStatus = {
-  transactionId: string;
-  requestId?: string;
-  integratorId?: string;
-  quoteId: string;
-  bridgeType?: string;
-};
+type OpenString = string & Record<never, never>;
+
+type StatusLookup =
+  | { transactionId: string; quoteId?: string; orderHash?: string }
+  | { transactionId?: string; quoteId: string; orderHash?: string }
+  | { transactionId?: string; quoteId?: string; orderHash: string };
+
+export type GetStatus =
+  | (StatusLookup & { depositTxVerificationSignature?: undefined })
+  | {
+      transactionId: string;
+      quoteId: string;
+      orderHash?: string;
+      depositTxVerificationSignature?: string;
+    };
 
 export type RouteParamsPopulated = Omit<
   RouteRequest,
@@ -93,16 +101,6 @@ export type RouteParamsPopulated = Omit<
   fromIsNative: boolean;
 };
 
-// TO BE REMOVED AFTER V2 STATUS API IS DONE
-export type TransactionStatus = {
-  transactionId: string;
-  blockNumber: string;
-  callEventStatus: string;
-  callEventLog: Array<any>;
-  chainData: ChainData;
-  transactionUrl: string;
-};
-
 export type YupError = {
   path: string;
   message: string;
@@ -113,21 +111,120 @@ export type ApiBasicResponse = {
   errorType?: string;
 };
 
-export type StatusResponse = ApiBasicResponse & {
-  id?: string;
-  status?: string;
-  gasStatus?: string;
-  isGMPTransaction?: boolean;
-  axelarTransactionUrl?: string;
-  fromChain?: TransactionStatus;
-  toChain?: TransactionStatus;
-  timeSpent?: Record<string, number>;
-  requestId?: string;
-  integratorId?: string;
-  routeStatus?: any; //TODO add type
-  squidTransactionStatus?: string;
+export type StatusValue =
+  | "not_found"
+  | "in_progress"
+  | "in_progress_delayed"
+  | "needs_gas"
+  | "success"
+  | "partial_success"
+  | "failed"
+  | "refunded"
+  | OpenString;
+
+type StatusBridgeType =
+  | "axelar-gmp"
+  | "axelar-its"
+  | "immutable-token-bridge"
+  | "cctp"
+  | "noble-cctp"
+  | "cctp-v2"
+  | "chainflip"
+  | "relay"
+  | "ibc"
+  | OpenString;
+
+type StatusChain = {
+  chainId: string;
+  chainName?: string;
+  address?: string;
 };
-// END STATUS TYPE
+
+export type StatusAction = {
+  index: number;
+  type:
+    | "CHAIN_TX"
+    | "CORAL_DEPOSIT"
+    | "CORAL_FILL"
+    | "CORAL_REFUND"
+    | "AXELAR_BRIDGE"
+    | "CCTP_BRIDGE"
+    | "CCTP_V2_BRIDGE"
+    | "CHAINFLIP_BRIDGE"
+    | "RELAY_BRIDGE"
+    | "IBC_TRANSFER"
+    | OpenString;
+  status:
+    | "NOT_STARTED"
+    | "IN_PROGRESS"
+    | "IN_PROGRESS_DELAYED"
+    | "COMPLETED"
+    | "FAILED"
+    | "REFUNDED"
+    | OpenString;
+  startedAt?: string;
+  completedAt?: string;
+  error?: string;
+  role?: "SOURCE" | "DESTINATION" | "TRANSIENT" | OpenString;
+  chainId?: string;
+  txHash?: string;
+  fromChainId?: string;
+  toChainId?: string;
+  sourceTxHash?: string;
+  destTxHash?: string;
+  provider?: string;
+  bridgeType?: StatusBridgeType;
+  gasPaidAmount?: string;
+  gasRefundAmount?: string;
+  gasRefundTxHash?: string;
+  hookOutcome?: "executed" | "refunded" | "rescued" | "unknown" | OpenString;
+  explorerUrl?: string;
+  swapId?: string;
+  depositChannelId?: string;
+};
+
+export type StatusResponse = {
+  status: StatusValue;
+  message?: string;
+  transactionId?: string;
+  quoteId?: string;
+  orderHash?: string;
+  integratorId?: string;
+  fromAddress?: string;
+  toAddress?: string;
+  fromToken?: string;
+  toToken?: string;
+  fromAmount?: string;
+  toAmount?: string;
+  fromChain?: StatusChain;
+  toChain?: StatusChain;
+  actions?: StatusAction[];
+  allTxHashes?: string[];
+  bridges?: StatusBridgeType[];
+  destinationTxHash?: string;
+  failedAtAction?: number;
+  results?: {
+    toAmountReceived?: string;
+    toAmountReceivedUSD?: string;
+    toTokenReceived?: string;
+    totalDuration?: number; // seconds
+    gasUsed?: {
+      chainId: string;
+      gasToken?: string;
+      gasTokenDecimals?: number;
+      gasAmount?: string;
+      gasAmountUSD?: string;
+      gasUsed?: string;
+      gasPrice?: string;
+      l1Fee?: string;
+      paidBy?: "user" | "relayer" | "lp" | OpenString;
+    }[];
+  };
+  createdAt?: string;
+  updatedAt?: string;
+  completedAt?: string;
+  requestId?: string;
+};
 
 export type TokenBalance = {
   symbol: string;

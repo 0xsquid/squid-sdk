@@ -20,6 +20,8 @@ import {
   TransactionResponse,
 } from "./types";
 
+import { AxiosResponse, isAxiosError } from "axios";
+
 import HttpAdapter from "./adapter/HttpAdapter";
 
 import { CosmosHandler, EvmHandler, SolanaHandler, SuiHandler } from "./handlers";
@@ -29,7 +31,7 @@ import { getCosmosChainsForChainIds } from "./utils/cosmos";
 import { getChainRpcUrls, getEvmTokensForChainIds } from "./utils/evm";
 import { isValidNumber } from "./utils/numbers";
 
-const baseUrl = "https://testnet.api.squidrouter.com/";
+const baseUrl = "https://v2.api.squidrouter.com/";
 
 export class Squid extends TokensChains {
   private httpInstance: HttpAdapter;
@@ -101,22 +103,34 @@ export class Squid extends TokensChains {
   // PUBLIC METHODS
 
   async getStatus(params: GetStatus): Promise<StatusResponse> {
-    const { data, headers } = await this.httpInstance.axios.get("/v2/status", {
-      params,
-      headers: {
-        ...(this.httpInstance.axios.defaults.headers.common &&
-          this.httpInstance.axios.defaults.headers.common),
-        ...(params.requestId && { "x-request-id": params.requestId }),
-        ...(params.integratorId && { "x-integrator-id": params.integratorId }),
-      },
-    });
+    const { transactionId, quoteId, orderHash, depositTxVerificationSignature } = params;
 
+    if (!transactionId && !quoteId && !orderHash) {
+      throw new Error("getStatus requires transactionId, quoteId or orderHash");
+    }
+
+    if (depositTxVerificationSignature && (!transactionId || !quoteId)) {
+      throw new Error("depositTxVerificationSignature requires both transactionId and quoteId");
+    }
+
+    let response: AxiosResponse;
+    try {
+      response = await this.httpInstance.axios.get("/v3/status", {
+        params: { transactionId, quoteId, orderHash, depositTxVerificationSignature },
+      });
+    } catch (error) {
+      // a 404 means Squid isn't tracking the transaction yet, and its body is a regular status
+      if (!isAxiosError(error) || error.response?.data?.status !== "not_found") {
+        throw error;
+      }
+      response = error.response;
+    }
+
+    const { data, headers } = response;
     const requestId =
       headers && "x-request-id" in headers ? (headers["x-request-id"] as string) : undefined;
-    const integratorId =
-      headers && "x-integrator-id" in headers ? (headers["x-integrator-id"] as string) : undefined;
 
-    return { ...data, requestId, integratorId };
+    return { ...data, requestId };
   }
 
   async getRoute(params: RouteRequest): Promise<RouteResponse> {
