@@ -205,6 +205,46 @@ describe("Squid", () => {
         }),
       ).rejects.toBe(error);
     });
+
+    it("should use the price at initialization if the real-time price is 0", async () => {
+      getTokenPrice.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+
+      const fromAmount = await sdk.getFromAmount({
+        fromToken,
+        toToken,
+        toAmount: "10",
+        slippagePercentage: 0,
+      });
+
+      expect(Number(fromAmount)).toBeCloseTo(2.5);
+    });
+
+    it.each([
+      ["from token", { ...fromToken, usdPrice: 0 }, toToken],
+      ["to token", fromToken, { ...toToken, usdPrice: 0 }],
+    ])(
+      "should throw if the real-time price fails and the %s price at initialization is 0",
+      async (_, from, to) => {
+        const error = new Error("Network Error");
+        getTokenPrice.mockRejectedValue(error);
+
+        await expect(
+          sdk.getFromAmount({ fromToken: from, toToken: to, toAmount: "10" }),
+        ).rejects.toBe(error);
+      },
+    );
+
+    it("should throw if both the real-time price and the price at initialization are 0", async () => {
+      getTokenPrice.mockResolvedValue(0);
+
+      await expect(
+        sdk.getFromAmount({
+          fromToken: { ...fromToken, usdPrice: 0 },
+          toToken,
+          toAmount: "10",
+        }),
+      ).rejects.toThrow("Valid token price not found for address 0xfrom on chain 1");
+    });
   });
 
   describe("getStatus", () => {

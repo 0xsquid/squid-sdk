@@ -341,19 +341,32 @@ export class Squid extends TokensChains {
     toAmount: string;
     slippagePercentage?: number;
   }): Promise<string> {
+    // a price of 0 would give an Infinity, NaN or 0 amount
+    const isValidPrice = (price: unknown) => isValidNumber(price) && Number(price) > 0;
+
     // if there is an error getting real-time prices,
     // use the price at the time of initialization
     const getPriceWithFallback = (token: Token) =>
       this.getTokenPrice({
         chainId: token.chainId,
         tokenAddress: token.address,
-      }).catch(error => {
-        if (!isValidNumber(token.usdPrice)) {
-          throw error;
-        }
+      })
+        .then(price => {
+          if (!isValidPrice(price)) {
+            throw new Error(
+              `Valid token price not found for address ${token.address} on chain ${token.chainId}`,
+            );
+          }
 
-        return Number(token.usdPrice);
-      });
+          return price;
+        })
+        .catch(error => {
+          if (!isValidPrice(token.usdPrice)) {
+            throw error;
+          }
+
+          return Number(token.usdPrice);
+        });
 
     const [fromTokenPrice, toTokenPrice] = await Promise.all([
       getPriceWithFallback(fromToken),
