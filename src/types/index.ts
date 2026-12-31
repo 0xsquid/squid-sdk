@@ -88,6 +88,7 @@ export type RouteParamsPopulated = Omit<
   toChain: ChainData;
   fromToken: Token;
   toToken: Token;
+  fromAmount: string;
   fromTokenContract: Contract | undefined;
   fromProvider: RpcProvider;
   fromIsNative: boolean;
