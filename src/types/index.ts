@@ -79,9 +79,14 @@ type StatusLookup =
   | { transactionId?: string; quoteId: string; orderHash?: string }
   | { transactionId?: string; quoteId?: string; orderHash: string };
 
-export type GetStatus = StatusLookup & {
-  depositTxVerificationSignature?: string;
-};
+export type GetStatus =
+  | (StatusLookup & { depositTxVerificationSignature?: undefined })
+  | {
+      transactionId: string;
+      quoteId: string;
+      orderHash?: string;
+      depositTxVerificationSignature?: string;
+    };
 
 export type RouteParamsPopulated = Omit<
   RouteRequest,

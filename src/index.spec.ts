@@ -1,6 +1,7 @@
 import { AxiosError, AxiosHeaders } from "axios";
 
 import { Squid } from "./index";
+import { GetStatus } from "./types";
 import { isValidNumber } from "./utils/numbers";
 
 let squid: Squid;
@@ -154,6 +155,27 @@ describe("Squid", () => {
       );
       expect(get).not.toHaveBeenCalled();
     });
+
+    it.each([
+      { transactionId: filledTxId },
+      { quoteId: filledQuoteId },
+      { orderHash: refundedOrderHash },
+    ])(
+      "should throw without calling the API if the signature is sent without the pair: %o",
+      async lookup => {
+        const get = jest.spyOn(squid["httpInstance"].axios, "get");
+
+        const params = {
+          ...lookup,
+          depositTxVerificationSignature: "0xabcd",
+        } as unknown as GetStatus;
+
+        await expect(squid.getStatus(params)).rejects.toThrow(
+          "depositTxVerificationSignature requires both transactionId and quoteId",
+        );
+        expect(get).not.toHaveBeenCalled();
+      },
+    );
 
     it("should only send the status lookup params", async () => {
       const get = jest

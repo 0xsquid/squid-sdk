@@ -109,6 +109,10 @@ export class Squid extends TokensChains {
       throw new Error("getStatus requires transactionId, quoteId or orderHash");
     }
 
+    if (depositTxVerificationSignature && (!transactionId || !quoteId)) {
+      throw new Error("depositTxVerificationSignature requires both transactionId and quoteId");
+    }
+
     let response: AxiosResponse;
     try {
       response = await this.httpInstance.axios.get("/v3/status", {
